@@ -1,104 +1,126 @@
 const { ethers } = require("hardhat");
+const fs = require('fs');
+const path = require('path');
 
 async function main() {
-  console.log("🚀 Bắt đầu deploy smart contracts...\n");
+  console.log("🚀 BẮT ĐẦU DEPLOY HỆ THỐNG FULL (CAMPAIGN + EVENT + COIN + NFT)...\n");
 
-  // Lấy thông tin deployer
+  // 1. Lấy thông tin người deploy
   const [deployer] = await ethers.getSigners();
   console.log("📋 Thông tin Deployer:");
   console.log("   Địa chỉ:", deployer.address);
   console.log("   Balance:", ethers.formatEther(await ethers.provider.getBalance(deployer.address)), "ETH");
-  console.log();
+  console.log("-".repeat(50));
 
   try {
-    // 1. Deploy CampaignFactory
-    console.log("📦 Đang deploy CampaignFactory...");
+    // ====================================================
+    // PHẦN 1: DEPLOY CÁC CONTRACT
+    // ====================================================
+
+    // 1.1 Deploy CampaignFactory (Cũ)
+    console.log("\n📦 [1/4] Deploying CampaignFactory...");
     const CampaignFactory = await ethers.getContractFactory("CampaignFactory");
-    const factory = await CampaignFactory.deploy();
-    
-    console.log("   ⏳ Chờ confirmation...");
-    await factory.waitForDeployment();
-    
-    const factoryAddress = await factory.getAddress();
-    console.log("   ✅ CampaignFactory deployed tại địa chỉ:", factoryAddress);
-    console.log();
+    const campaignFactory = await CampaignFactory.deploy();
+    await campaignFactory.waitForDeployment();
+    const campaignFactoryAddress = await campaignFactory.getAddress();
+    console.log("   ✅ CampaignFactory deployed tại:", campaignFactoryAddress);
 
-    // 2. Verify deployment
-    console.log("🔍 Kiểm tra deployment...");
-    const deployedCampaigns = await factory.getDeployedCampaigns();
-    console.log("   📊 Số campaigns hiện tại:", deployedCampaigns.length);
-    console.log();
+    // 1.2 Deploy VolunteerCoin (MỚI)
+    console.log("\n📦 [2/4] Deploying VolunteerCoin...");
+    const VolunteerCoin = await ethers.getContractFactory("VolunteerCoin");
+    const coin = await VolunteerCoin.deploy();
+    await coin.waitForDeployment();
+    const coinAddress = await coin.getAddress();
+    console.log("   ✅ VolunteerCoin deployed tại:", coinAddress);
 
-    // 3. Tạo một campaign mẫu (tùy chọn)
-    const createSampleCampaign = process.env.CREATE_SAMPLE_CAMPAIGN === "true";
-    
-    if (createSampleCampaign) {
-      console.log("🎯 Tạo campaign mẫu...");
-      
-      const beneficiary = deployer.address; // Sử dụng deployer làm beneficiary
-      const targetAmount = ethers.parseEther("5"); // Mục tiêu 5 ETH
-      const durationInDays = 30; // 30 ngày
-      const durationInSeconds = durationInDays * 24 * 60 * 60;
-      
-      console.log("   📋 Thông tin campaign:");
-      console.log("      Beneficiary:", beneficiary);
-      console.log("      Target Amount:", ethers.formatEther(targetAmount), "ETH");
-      console.log("      Duration:", durationInDays, "days");
-      
-      const tx = await factory.createCampaign(
-        beneficiary,
-        targetAmount,
-        durationInSeconds
-      );
-      
-      console.log("   ⏳ Chờ transaction confirm...");
-      const receipt = await tx.wait();
-      
-      // Lấy địa chỉ campaign vừa tạo
-      const campaigns = await factory.getDeployedCampaigns();
-      const campaignAddress = campaigns[0];
-      
-      console.log("   ✅ Campaign mẫu được tạo tại:", campaignAddress);
-      console.log("   🔗 Transaction hash:", receipt.hash);
-      console.log();
-    }
+    // 1.3 Deploy VolunteerNFT (MỚI)
+    console.log("\n📦 [3/4] Deploying VolunteerNFT...");
+    const VolunteerNFT = await ethers.getContractFactory("VolunteerNFT");
+    const nft = await VolunteerNFT.deploy();
+    await nft.waitForDeployment();
+    const nftAddress = await nft.getAddress();
+    console.log("   ✅ VolunteerNFT deployed tại:", nftAddress);
 
-    // 4. Tóm tắt kết quả
-    console.log("🎉 DEPLOY THÀNH CÔNG!");
-    console.log("=" .repeat(50));
-    console.log("📋 Thông tin contracts:");
-    console.log("   🏭 CampaignFactory:", factoryAddress);
-    
-    if (createSampleCampaign) {
-      const campaigns = await factory.getDeployedCampaigns();
-      console.log("   🎯 Sample Campaign:", campaigns[0]);
-    }
-    
-    console.log();
-    console.log("💡 Hướng dẫn sử dụng:");
-    console.log("   1. Lưu lại địa chỉ CampaignFactory");
-    console.log("   2. Sử dụng factory.createCampaign() để tạo campaigns mới");
-    console.log("   3. Interact với campaigns thông qua địa chỉ của chúng");
-    console.log();
+    // 1.4 Deploy VolunteerEventFactory (MỚI - Có tích hợp Coin & NFT)
+    console.log("\n📦 [4/4] Deploying VolunteerEventFactory...");
+    const VolunteerEventFactory = await ethers.getContractFactory("VolunteerEventFactory");
+    // Truyền địa chỉ Coin và NFT vào Constructor
+    const eventFactory = await VolunteerEventFactory.deploy(coinAddress, nftAddress);
+    await eventFactory.waitForDeployment();
+    const eventFactoryAddress = await eventFactory.getAddress();
+    console.log("   ✅ VolunteerEventFactory deployed tại:", eventFactoryAddress);
 
-    // 5. Xuất thông tin cho frontend (nếu cần)
-    const network = await ethers.provider.getNetwork();
-    const deploymentInfo = {
-      network: network.name,
-      chainId: network.chainId.toString(), // Convert BigInt to string
-      contracts: {
-        CampaignFactory: {
-          address: factoryAddress,
-          deployer: deployer.address,
-          deployedAt: new Date().toISOString()
-        }
+    // ====================================================
+    // PHẦN 2: TẠO DỮ LIỆU MẪU (TESTING)
+    // ====================================================
+    // Biến môi trường để bật/tắt tạo mẫu (Mặc định là true cho tiện test)
+    const createSample = process.env.CREATE_SAMPLE !== "false"; 
+
+    if (createSample) {
+      console.log("\n🎯 Đang tạo dữ liệu mẫu để test...");
+
+      // A. Tạo 1 Campaign mẫu
+      try {
+        const tx = await campaignFactory.createCampaign(
+          deployer.address,
+          ethers.parseEther("5"), // Mục tiêu 5 ETH
+          30 * 24 * 60 * 60 // 30 ngày
+        );
+        await tx.wait();
+        console.log("   👉 Đã tạo 1 Campaign mẫu.");
+      } catch (err) {
+        console.log("   ⚠️ Lỗi tạo Campaign mẫu:", err.message);
       }
+
+      // B. Tạo 1 Event mẫu
+      try {
+        const currentTimestamp = Math.floor(Date.now() / 1000);
+        const txEvent = await eventFactory.createEvent(
+          "Dọn rác bãi biển Vũng Tàu", 
+          "Sự kiện làm sạch môi trường biển, cần 50 tình nguyện viên nhiệt huyết. Có phần thưởng Coin và NFT cho người xuất sắc!", 
+          "Bãi Sau, Vũng Tàu", 
+          currentTimestamp + 86400, // Bắt đầu ngày mai
+          50 // Max 50 người
+        );
+        const receipt = await txEvent.wait(); // Chờ giao dịch xong
+        console.log("   👉 Đã tạo 1 Event mẫu.");
+
+        // C. Nạp tiền vào Event mẫu (Để test trả thưởng)
+        // Lấy địa chỉ Event vừa tạo từ logs
+        // Cách đơn giản: Lấy danh sách events từ factory
+        const events = await eventFactory.getDeployedEvents();
+        const lastEventAddress = events[events.length - 1];
+
+        if (lastEventAddress) {
+          // Chuyển 1000 Coin vào Event này để làm quỹ thưởng
+          const fundAmount = ethers.parseEther("1000");
+          const fundTx = await coin.transfer(lastEventAddress, fundAmount);
+          await fundTx.wait();
+          console.log(`   💰 Đã nạp 1000 VLC vào Event mẫu (${lastEventAddress})`);
+        }
+
+      } catch (err) {
+        console.log("   ⚠️ Lỗi tạo Event mẫu:", err.message);
+      }
+    }
+
+    // ====================================================
+    // PHẦN 3: LƯU THÔNG TIN (JSON)
+    // ====================================================
+    console.log("\n💾 Đang lưu thông tin deployment...");
+
+    const deploymentInfo = {
+      network: (await ethers.provider.getNetwork()).name,
+      chainId: (await ethers.provider.getNetwork()).chainId.toString(),
+      contracts: {
+        CampaignFactory: campaignFactoryAddress,
+        VolunteerCoin: coinAddress,
+        VolunteerNFT: nftAddress,
+        VolunteerEventFactory: eventFactoryAddress
+      },
+      timestamp: new Date().toISOString()
     };
 
-    // Ghi thông tin deploy vào file JSON
-    const fs = require('fs');
-    const path = require('path');
-    
     const deployDir = path.join(__dirname, '..', 'deployments');
     if (!fs.existsSync(deployDir)) {
       fs.mkdirSync(deployDir, { recursive: true });
@@ -107,22 +129,21 @@ async function main() {
     const deploymentFile = path.join(deployDir, 'deployment-info.json');
     fs.writeFileSync(deploymentFile, JSON.stringify(deploymentInfo, null, 2));
     
-    console.log("📄 Thông tin deployment đã được lưu tại:", deploymentFile);
+    console.log("   📄 Đã lưu file:", deploymentFile);
+
+    console.log("\n🎉 DEPLOY HOÀN TẤT!");
+    console.log("=" .repeat(50));
+    console.log("👉 Đừng quên cập nhật frontend/src/utils/constants.js với các địa chỉ trên!");
 
   } catch (error) {
-    console.error("❌ LỖI TRONG QUÁ TRÌNH DEPLOY:");
-    console.error(error);
+    console.error("\n❌ LỖI FATAL:", error);
     process.exit(1);
   }
 }
 
-// Thực thi script
 main()
-  .then(() => {
-    console.log("\n✨ Deploy script hoàn thành!");
-    process.exit(0);
-  })
+  .then(() => process.exit(0))
   .catch((error) => {
-    console.error("💥 Lỗi không mong đợi:", error);
+    console.error(error);
     process.exit(1);
   });
